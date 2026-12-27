@@ -179,7 +179,7 @@
   .macrocell{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 8px;text-align:center}
   .macrocell .bold{font-size:15px}
   #reader{width:100%;background:#000;border-radius:14px;overflow:hidden;min-height:220px}
-  #reader video{border-radius:14px}
+  #reader video{display:block;width:100%;max-height:45vh;object-fit:cover;border-radius:14px}
 </style>
 </head>
 <body>
@@ -1025,47 +1025,72 @@ function saveGoals(){
   persist(); closeModal(); renderNutrition(); toast('Objectifs mis à jour ✓');
 }
 
-/* --- scan code-barres (iOS : librairie html5-qrcode) --- */
+/* --- scan code-barres (décodeur ZXing WebAssembly : Safari iOS n'a pas de lecteur natif) --- */
 let __scanLibPromise=null;
+let __scan=null; // scan en cours : {stream, stopped}
 function loadScanLib(){
-  if(window.Html5Qrcode) return Promise.resolve();
+  if(window.BarcodeDetectionAPI) return Promise.resolve();
   if(__scanLibPromise) return __scanLibPromise;
   __scanLibPromise=new Promise((res,rej)=>{
     const s=document.createElement('script');
-    s.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
-    s.onload=res; s.onerror=()=>rej(new Error('lib'));
+    s.src='https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/dist/iife/ponyfill.min.js';
+    s.onload=res; s.onerror=()=>{ __scanLibPromise=null; s.remove(); rej(new Error('lib')); };
     document.head.appendChild(s);
   });
   return __scanLibPromise;
 }
+function scanErrorText(e){
+  if(e.message==='lib') return `Le lecteur n'a pas pu se charger. Vérifie ta connexion internet, puis réessaie.`;
+  if(e.name==='NotAllowedError') return `Accès à la caméra refusé. Sur iPhone : <b>Réglages → Apps → Safari → Appareil photo → Autoriser</b>, puis ferme et rouvre l'app.`;
+  if(!navigator.mediaDevices) return `La caméra n'est accessible que si l'app est ouverte en <b>HTTPS</b>.`;
+  return `Caméra indisponible (${e.name||'erreur'}). Ferme les autres apps qui l'utilisent, puis réessaie.`;
+}
 async function openScanner(){
+  stopScanner();
   openModal(`<div class="grab"></div><h2>Scanner un code-barres</h2>
-    <p class="muted small" style="margin:0 0 12px">Vise le code-barres du produit. Approche-toi bien : il doit remplir le cadre.</p>
-    <div id="reader"></div>
+    <p class="muted small" style="margin:0 0 12px">Place le code-barres au centre, à environ 15 cm. Si l'image est floue, recule un peu.</p>
+    <div id="reader"><video id="scanVideo" playsinline muted autoplay></video></div>
     <div id="scanMsg" class="muted small" style="margin-top:12px">Démarrage de la caméra…</div>
     <button class="btn ghost" style="margin-top:12px" onclick="openManualBarcode()">⌨️ Saisir le code manuellement</button>
     <button class="btn ghost" style="margin-top:8px" onclick="closeModal()">Annuler</button>`);
+  const scan=__scan={stream:null,stopped:false};
+  const video=$('#scanVideo'), msg=$('#scanMsg');
   try{
-    await loadScanLib();
-    if(!$('#reader')) return; // modal fermé entre-temps
-    const F=Html5QrcodeSupportedFormats;
-    const scanner=new Html5Qrcode('reader',{
-      formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E],
-      experimentalFeatures:{useBarCodeDetectorIfSupported:true},
-      verbose:false
-    });
-    window.__scanner=scanner;
-    // Zone de scan large (code-barres 1D = format large) et adaptée à la largeur de l'écran.
-    const qrbox=(vw,vh)=>{ const w=Math.floor(Math.min(vw,vh)*0.92); return {width:w,height:Math.floor(w*0.55)}; };
-    // Haute résolution demandée : indispensable sur iPhone pour que le code-barres soit assez net à décoder.
-    await scanner.start(
-      {facingMode:'environment', width:{ideal:1920}, height:{ideal:1080}},
-      {fps:15, qrbox, aspectRatio:1.7778, disableFlip:true},
-      txt=>onScanned(txt), ()=>{});
-    const m=$('#scanMsg'); if(m) m.textContent='Caméra active — vise le code-barres (bien à plat, net).';
+    const libReady=loadScanLib(); libReady.catch(()=>{});
+    // Haute résolution : le code-barres doit être assez net pour être décodé.
+    const stream=await navigator.mediaDevices.getUserMedia({audio:false,
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(scan.stopped){ stream.getTracks().forEach(t=>t.stop()); return; } // modale fermée entre-temps
+    scan.stream=stream;
+    video.srcObject=stream;
+    await video.play();
+    // Zoom x2 si possible : permet de rester assez loin pour que l'iPhone fasse la mise au point.
+    const track=stream.getVideoTracks()[0], zoom=track.getCapabilities&&track.getCapabilities().zoom;
+    if(zoom&&zoom.max>=2) await track.applyConstraints({advanced:[{zoom:2}]}).catch(()=>{});
+    if(scan.stopped) return;
+    msg.textContent='Chargement du lecteur…';
+    await libReady;
+    const detector=new BarcodeDetectionAPI.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']});
+    const canvas=document.createElement('canvas'), ctx=canvas.getContext('2d',{willReadFrequently:true});
+    let errors=0;
+    while(!scan.stopped){
+      if(video.videoWidth){
+        canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+        ctx.drawImage(video,0,0);
+        try{
+          const found=await detector.detect(canvas);
+          if(scan.stopped) return;
+          if(errors||msg.textContent.startsWith('Chargement')) msg.textContent='Caméra active — vise le code-barres.';
+          errors=0;
+          if(found.length){ onScanned(found[0].rawValue); return; }
+        }catch(e){ if(++errors>=5) throw new Error('lib'); }
+      }
+      await new Promise(r=>setTimeout(r,120));
+    }
   }catch(e){
-    const m=$('#scanMsg');
-    if(m) m.innerHTML=`⚠️ Caméra indisponible.<br>Sur iPhone, le scan exige que l'app soit ouverte en <b>HTTPS</b> (app hébergée) avec l'autorisation caméra. Tu peux <b>saisir le code manuellement</b> ci-dessus, ou utiliser <b>Rechercher</b>.`;
+    if(scan.stopped) return;
+    stopScanner();
+    msg.innerHTML='⚠️ '+scanErrorText(e)+' Tu peux aussi <b>saisir le code manuellement</b> ci-dessous.';
   }
 }
 function openManualBarcode(){
@@ -1084,7 +1109,7 @@ async function submitManualBarcode(){
 }
 async function onScanned(code){
   if(navigator.vibrate) navigator.vibrate(20);
-  await stopScanner();
+  stopScanner();
   const m=$('#scanMsg'); if(m) m.textContent=`Code ${code} détecté — recherche du produit…`;
   const p=await fetchBarcode(code);
   if(p && p.name){ openProductSheet(p); }
@@ -1093,8 +1118,11 @@ async function onScanned(code){
     <button class="btn" onclick="openManual()">Saisir manuellement</button>
     <button class="btn ghost" style="margin-top:10px" onclick="openScanner()">Rescanner</button>`);
 }
-async function stopScanner(){
-  if(window.__scanner){ try{ await window.__scanner.stop(); window.__scanner.clear(); }catch(e){} window.__scanner=null; }
+function stopScanner(){
+  if(!__scan) return;
+  __scan.stopped=true;
+  if(__scan.stream) __scan.stream.getTracks().forEach(t=>t.stop());
+  __scan=null;
 }
 async function fetchBarcode(code){
   try{
