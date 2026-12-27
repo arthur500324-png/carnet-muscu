@@ -1,5 +1,5 @@
 /* Service worker — cache l'app pour un usage hors-ligne à la salle */
-const CACHE = 'carnet-muscu-v10';
+const CACHE = 'carnet-muscu-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ const ASSETS = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())
   );
 });
 

@@ -62,7 +62,7 @@ manque). À rappeler après un import de sauvegarde pour re-lier le programme au
 ## ⚠️ Conventions à respecter
 
 1. **À CHAQUE modif de l'app, incrémenter `CACHE` dans `sw.js`** (`carnet-muscu-vN`).
-   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v10)*
+   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v11)*
 2. **Chemins relatifs uniquement** (l'app est servie sous un sous-chemin GitHub Pages
    `/carnet-muscu/`). Pas de chemins absolus commençant par `/`.
 3. **UI en français**, ton tutoiement, style cohérent avec l'existant (variables CSS `--accent`, etc.).
