@@ -1,5 +1,5 @@
 /* Service worker — cache l'app pour un usage hors-ligne à la salle */
-const CACHE = 'carnet-muscu-v8';
+const CACHE = 'carnet-muscu-v9';
 const ASSETS = [
   './',
   './index.html',

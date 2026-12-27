@@ -28,7 +28,7 @@ Helper `DB` (`load`/`save`), toutes les clés sont préfixées `muscu_`. Sauvega
 | `draft` | séance en cours (même forme, items ont aussi `target:{sets,reps}`) |
 | `nutriLog` | `{ "YYYY-MM-DD": [{id,name,brand,barcode,kcal100,p100,c100,f100,grams}] }` |
 | `nutriGoals` | `{kcal,p,c,f}` objectifs quotidiens |
-| `meals` | repas enregistrés (réutilisables) |
+| `meals` | repas réutilisables `[{id,name,items:[{name,brand,barcode,kcal100,p100,c100,f100,grams}]}]` |
 | `progressSel`, `progMetric` | sélection de l'onglet Progrès |
 
 > Les données vivent **sur l'appareil**. Une mise à jour du code **ne les efface pas**.
@@ -61,7 +61,7 @@ manque). À rappeler après un import de sauvegarde pour re-lier le programme au
 ## ⚠️ Conventions à respecter
 
 1. **À CHAQUE modif de l'app, incrémenter `CACHE` dans `sw.js`** (`carnet-muscu-vN`).
-   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v8)*
+   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v9)*
 2. **Chemins relatifs uniquement** (l'app est servie sous un sous-chemin GitHub Pages
    `/carnet-muscu/`). Pas de chemins absolus commençant par `/`.
 3. **UI en français**, ton tutoiement, style cohérent avec l'existant (variables CSS `--accent`, etc.).
