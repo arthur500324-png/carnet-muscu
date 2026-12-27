@@ -179,6 +179,10 @@
   .seg{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;margin:12px 0}
   .seg button{flex:1;padding:10px 4px;border-radius:9px;font-size:13px;font-weight:700;color:var(--muted);white-space:nowrap}
   .seg button.active{background:var(--accent);color:#fff}
+  .thumb{width:52px;height:52px;flex:none;border-radius:10px;object-fit:cover;background:var(--card2);
+    display:flex;align-items:center;justify-content:center;font-size:22px}
+  .photo{display:block;width:100%;height:190px;object-fit:contain;background:#fff;border-radius:14px}
+  div.photo{display:flex;align-items:center;justify-content:center;background:var(--card2);color:var(--muted);font-size:13px;font-weight:700;height:90px}
   .heart{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--muted)}
   .heart svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
   .heart.on{color:var(--accent)}
@@ -926,6 +930,7 @@ function normalizeProduct(p){
   const brand=Array.isArray(p.brands)?(p.brands[0]||''):(p.brands||'').split(',')[0]; // recherche = liste, code-barres = texte
   return {
     barcode:p.code||'',
+    img:p.image_front_small_url||'',
     name:(p.product_name_fr||p.product_name||'').replace(/\\(?=['"])/g,'').trim(),
     brand:prettyBrand(brand),
     kcal100:Math.round(kcal||0),
@@ -963,6 +968,135 @@ const BASICS=[
   ['Chocolat noir 70 %',575,8,35,43],['Chocolat au lait',540,7,57,31],['Miel',325,0.4,81,0],['Confiture',245,0.5,60,0.2],['Sucre blanc',400,0,100,0],
   ['Whey (protéine en poudre)',390,78,7,6],['Houmous',300,7.5,11,24],['Croissant',415,8,46,22],['Pizza margherita',235,10,30,8]
 ].map(([name,kcal100,p100,c100,f100])=>({barcode:'',name,brand:'',kcal100,p100,c100,f100,basic:true}));
+/* photos des aliments de base (Wikimedia Commons, licences libres) — MÊME ORDRE que BASICS */
+const BASIC_PHOTOS=`
+1/12/6-Pack-Chicken-Eggs.jpg
+9/9c/Bowl_of_egg_whites_no_bg.png
+2/26/Broken_egg_on_black_surface.jpg
+9/9d/Grilled_Chicken_Breasts_%2828905381261%29.jpg
+b/b8/Raw_chicken_slices.jpg
+9/96/Liat_Portal_for_Foodie_Disorder_-_Chicken_Drumstick_with_Jalape%C3%B1o.jpg
+f/f5/Cooked_turkey_breast_-_November_2023_-_Sarah_Stierch.jpg
+e/e9/2020-08-09_05_39_20_A_cooked_Kirkland_one-quarter_pound_ground_beef_patty_in_the_Dulles_section_of_Sterling%2C_Loudoun_County%2C_Virginia.jpg
+1/14/2020-06-03_02_46_31_A_cooked_Kirkland_one-quarter_pound_ground_beef_patty_in_the_Dulles_section_of_Sterling%2C_Loudoun_County%2C_Virginia.jpg
+4/4e/Steak_auf_Grill.jpg
+f/f3/MyPlate_gov_Cultural_Food_%2820241025-USDA-FNS-UNK-0066%29.jpg
+2/2b/Jambon_blanc_de_Paris.png
+1/10/Liat_Portal_for_Foodie_Disorder_-_Salmon_Fillet_with_Green_Chili_and_Garlic.jpg
+8/8c/RECALLED_%E2%80%93_Premium_Sliced_Smoked_Atlantic_Salmon_%2814445101681%29.jpg
+8/83/Tuna_can_%282%29.jpg
+e/e4/Sous_vide_cod_2018.jpg
+6/6f/Canned_sardines_with_lemon.jpg
+7/7d/Boiled_shrimp.JPG
+0/03/Japanese_SilkyTofu_%28Kinugoshi_Tofu%29.JPG
+d/d6/A_bowl_of_rice.jpg
+6/6e/Uncooked_ST25_rice_on_bamboo_surface.jpg
+9/9c/Par_cooked_brown_rice_-_stonesoup_cropped.jpg
+1/13/Cooked-Fusilli-on-plate-1.jpg
+4/46/Gomiti_bulk.jpg
+2/2a/Spoja_lorda.jpg
+4/43/Red_quinoa.png
+4/47/Liat_Portal_for_Foodie_Disorder_-_Algerian_dairy_couscous_with_turnips_and_fava_beans.jpg
+7/71/BULGHUR_WHEAT_-_HEALTHY_EATING_-_WELLBEING_-_FREE_FOR_COMMERCIAL_USE_-_FFCU_-FREEFCU_%2827457312691%29.jpg
+7/74/A_Northern_Nigeria_food_called_potato_balls_1.jpg
+2/28/Baking_Sweet_Potato_Slices.jpg
+8/8e/Truffle_oil_french_fries_%2833024792848%29.jpg
+b/b1/Rolled_oats_2.jpg
+9/97/Nl-baguettes2.jpg
+2/27/Wholemeal_tin_loaf_%288371640548%29.jpg
+8/8e/ToastedWhiteBread.jpg
+9/93/Liat_Portal_for_Foodie_Disorder_-_Cooked_Lentils_with_Caramelized_Onions.jpg
+2/20/Chickpeas_-_The_Coconut_Island_2025-10-05.jpg
+a/a3/Kidney_beans_%28already_cooked%29.jpg
+9/98/Bananas_on_black_background_02.jpg
+1/15/Red_Apple.jpg
+0/0b/D%27anjou_pear.jpg
+e/e3/Oranges_-_whole-halved-segment.jpg
+a/ad/Clementines_%2801014%29s.jpg
+0/07/Kiwi_fruit_pastel.jpg
+4/4c/Garden_strawberry_%28Fragaria_%C3%97_ananassa%29_single2.jpg
+7/7d/Dish_of_blueberries.jpg
+6/69/Raspberries05.jpg
+9/92/Pinot_Grigio-20201027-RM-114053.jpg
+5/5c/Pineapple_fruit_2.jpg
+7/74/Mangos_-_single_and_halved.jpg
+a/a5/Peach_fruit_3.jpg
+6/60/Watermelon_slice%2C_May_2024.jpg
+1/1d/Dry_Dates_%28Debino%29.jpg
+c/c9/Avocado_Hass_-_single_and_halved.jpg
+8/89/Tomato_je.jpg
+1/1d/Sliced_cucumbers_.jpg
+c/c3/Carrots_at_Ljubljana_Central_Market.JPG
+3/3e/Cucurbita_pepo_%27Grey_Zucchini%27_%28top%29_and_%27Black_Zucchini%27_%28bottom%29.jpg
+5/56/Cooked_Broccoli_1_2021-05-06.jpeg
+4/46/Green_beans_in_Turkey.jpg
+f/fe/Spinach_leaves.jpg
+f/f0/Green_peas_batch.jpg
+4/44/Fresh_Green_Lettuce_Leaves_on_a_Plate.jpg
+3/3d/Corner_shop_mushrooms_in_Haringey%2C_London%2C_England.jpg
+5/5c/Red_bell_pepper.jpg
+2/25/Onion_on_White.JPG
+e/e1/Sweet_Corns.jpg
+a/a5/Glass_of_Milk_%2833657535532%29.jpg
+0/01/Milk-bottle.jpg
+a/a9/Dairy_Crest_Semi_Skimmed_Milk_Bottle.jpg
+9/96/004-almondmilk.jpg
+b/b8/Joghurt.jpg
+e/ea/Turkish_strained_yogurt.jpg
+2/2c/Skyr.is_me%C3%B0_vanillu.jpg
+7/7e/Fromage-blanc1_cropped.jpg
+7/7e/Fromage-blanc1_cropped.jpg
+c/cc/Emmental_%28fromage%29_01.jpg
+5/50/Mozzarella_cheese.jpg
+d/d1/%2820251230%29_Camembert_cheese_01.jpg
+2/2a/Comte_AOP.jpg
+c/c9/Feta_Greece_2.jpg
+9/94/2023_Mas%C5%82o_w_maselniczce.jpg
+a/a5/Cr%C3%A8me_d%27Isigny_3_adjusted.png
+1/13/Bottle_of_olive_oil.jpg
+e/ed/Canola_Oil_%284107885913%29.jpg
+6/60/Mayonnaise_%281%29.jpg
+6/67/Mandorle_sgusciate.jpg
+b/b2/Walnuts_-_whole_and_open_with_halved_kernel.jpg
+f/f8/Cashew_nuts_in_West_Bengal_of_India.jpg
+d/da/Roasted_Peanuts_%282019%29.jpg
+a/a7/Peanut_butter_knife.jpg
+c/cd/Green_and_Black%27s_dark_chocolate_bar_2.jpg
+9/90/Milka_Alpine_Milk_Chocolate_bar_100g.jpg
+d/d6/Jar_and_honey_stick.jpg
+4/43/Strawberry_jam_%28home_preservation%29.jpg
+0/04/A_Bowl_of_Sugar_2.jpg
+8/8e/Fish-protein-powder-500x500_%281%29.jpg
+5/5c/Hummus_from_The_Nile.jpg
+d/dc/Croissants_au_beurre_%2818953292873%29.jpg
+4/46/Pizza-napoletana.jpg
+`.trim().split('\n');
+BASICS.forEach((p,i)=>{ const f=BASIC_PHOTOS[i]; p.img=`https://upload.wikimedia.org/wikipedia/commons/thumb/${f}/250px-${f.split('/')[2]}`; });
+
+/* --- photos --- */
+/* les aliments enregistrés avant l'ajout des photos n'ont pas de champ img : on retrouve ceux de base par leur nom */
+const photoOf = p => p.img || (!p.barcode&&!p.brand&&(BASICS.find(b=>b.name===p.name)||{}).img) || '';
+const NO_THUMB='<div class="thumb">🍽️</div>', NO_PHOTO='<div class="photo">Pas de photo pour ce produit</div>';
+function thumb(p){
+  const u=photoOf(p);
+  return u?`<img class="thumb" alt="" loading="lazy" crossorigin="anonymous" src="${esc(u)}" onerror="this.outerHTML=NO_THUMB">`:NO_THUMB;
+}
+function photoHtml(p){
+  const u=photoOf(p); if(!u) return NO_PHOTO;
+  const wiki=u.match(/commons\/thumb\/.\/..\/([^/]+)\//);
+  const src=wiki?`https://commons.wikimedia.org/wiki/File:${wiki[1]}`:`https://world.openfoodfacts.org/product/${p.barcode}`;
+  return `<img class="photo" alt="Photo de ${esc(p.name)}" crossorigin="anonymous" src="${esc(u.replace(/\.200\.jpg$/,'.400.jpg'))}" onerror="this.outerHTML=NO_PHOTO">
+    <a class="muted tiny" style="display:block;margin-top:4px" target="_blank" rel="noopener" href="${esc(src)}">${wiki?"Photo d'illustration : Wikimedia Commons":'Photo : Open Food Facts'}</a>`;
+}
+/* produit enregistré avant l'ajout des photos : on récupère sa photo et on la garde */
+async function loadMissingPhoto(p){
+  const seq=sheetSeq, full=await fetchBarcode(p.barcode);
+  if(!full||!full.img) return;
+  p.img=full.img;
+  [favs,...meals.map(m=>m.items),...Object.values(nutriLog)].forEach(l=>l.forEach(f=>{ if(f.barcode===p.barcode) f.img=full.img; }));
+  persist();
+  if(seq===sheetSeq&&$('#photoBox')) $('#photoBox').innerHTML=photoHtml(p);
+}
 
 /* enseigne tapée -> marques vendues dans cette enseigne (identifiants Open Food Facts) */
 const STORES={
@@ -983,7 +1117,7 @@ const foodKey = p => p.barcode || plain(p.name)+'|'+plain(p.brand||'')+'|'+p.kca
 const isFav = p => { const k=foodKey(p); return favs.some(f=>foodKey(f)===k); };
 function toggleFav(p){
   const k=foodKey(p), on=!isFav(p);
-  if(on) favs.unshift({name:p.name,brand:p.brand||'',barcode:p.barcode||'',kcal100:p.kcal100,p100:p.p100,c100:p.c100,f100:p.f100});
+  if(on) favs.unshift({name:p.name,brand:p.brand||'',barcode:p.barcode||'',img:photoOf(p),kcal100:p.kcal100,p100:p.p100,c100:p.c100,f100:p.f100});
   else favs=favs.filter(f=>foodKey(f)!==k);
   persist(); toast(on?'Ajouté aux favoris':'Retiré des favoris');
   return on;
@@ -1005,6 +1139,9 @@ function openAdd(tab){
   const ph={meals:'🔍 Chercher un repas ou un produit',products:'🔍 Ex : œuf, skyr, yaourt Lidl…',favs:'🔍 Chercher dans mes favoris'}[tab];
   openModal(`<div style="min-height:72vh"><div class="grab"></div><h2>${meal?`Ajouter à « ${esc(meal.name)} »`:'Ajouter'}</h2>
     <div class="seg">${tabs.map(([k,l])=>`<button class="${k===tab?'active':''}" onclick="openAdd('${k}')">${l}</button>`).join('')}</div>
+    ${tab==='products'?`<div class="row" style="gap:10px;margin-bottom:12px">
+      <button class="btn ghost" style="flex:1" onclick="openScanner()">📷 Scanner</button>
+      <button class="btn ghost" style="flex:1" onclick="openManual()">⌨️ À la main</button></div>`:''}
     <input class="ipt" id="pickQ" type="search" autocomplete="off" autocorrect="off" enterkeyhint="search" placeholder="${ph}" value="${esc(picker.q)}"
       oninput="onPickInput(this.value)" onkeydown="if(event.key==='Enter')this.blur()">
     <div id="pickList"></div>${backToMealBtn()}</div>`);
@@ -1022,6 +1159,7 @@ function onPickInput(v){
   renderPick();
 }
 const foodRow = (p,i) => `<div class="pickrow" style="padding:8px 0">
+    <div onclick="choosePick(${i})">${thumb(p)}</div>
     <div class="grow" onclick="choosePick(${i})" style="padding:6px 0"><div class="bold small">${esc(p.name)}</div>
       <div class="muted tiny">${p.brand?esc(p.brand)+' · ':''}${p.kcal100} kcal · P ${p.p100} · G ${p.c100} · L ${p.f100} <span>/100 g</span></div></div>
     ${heartBtn(p,`favPick(${i},this)`)}
@@ -1048,9 +1186,7 @@ function renderPick(){
     else if(!search.list.length) html+=note('Aucun produit trouvé. Essaie un autre mot, scanne le code-barres ou saisis-le à la main.');
     if(!search.state&&search.page<search.pages) html+=`<button class="btn ghost" style="margin-top:12px" onclick="runSearch(${search.page+1})">Voir plus de produits</button>`;
   }
-  box.innerHTML=html+`<div class="row" style="gap:10px;margin-top:14px">
-    <button class="btn ghost" style="flex:1" onclick="openScanner()">📷 Scanner</button>
-    <button class="btn ghost" style="flex:1" onclick="openManual()">⌨️ À la main</button></div>`;
+  box.innerHTML=html;
 }
 function choosePick(i){ picker.scroll=$('#sheet').scrollTop; openProductSheet(pickItems[i],null,true); }
 function favPick(i,btn){
@@ -1071,7 +1207,7 @@ function offQuery(text,wild){
   return (words.map(w=>wild&&w.length>2?w+'*':w).join(' ')+brands).trim();
 }
 async function fetchFoods(query,page){
-  const r=await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&langs=fr&page=${page}&page_size=50&fields=code,product_name,product_name_fr,brands,nutriments`);
+  const r=await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(query)}&langs=fr&page=${page}&page_size=50&fields=code,product_name,product_name_fr,brands,nutriments,image_front_small_url`);
   const d=await r.json();
   if(!r.ok||!Array.isArray(d.hits)) throw new Error('search');
   return {pages:d.page_count||0, list:d.hits.map(normalizeProduct).filter(p=>p&&p.name&&p.kcal100>0)};
@@ -1116,13 +1252,14 @@ function openProductSheet(p,editIndex,fromPick){
   window.__pendingProduct=p; window.__editIndex=(editIndex==null?null:editIndex);
   const meal=currentMeal();          // null = on ajoute à la journée
   const startG = (editIndex!=null)? (meal?meal.items:nutriLog[nutriDate])[editIndex].grams : 100;
-  openModal(`<div class="grab"></div><div class="row between"><h2 class="grow">${esc(p.name||'Produit')}</h2>${heartBtn(p,'paintHeart(this,toggleFav(window.__pendingProduct))')}</div>
+  openModal(`<div class="grab"></div><div id="photoBox">${photoHtml(p)}</div><div class="row between"><h2 class="grow">${esc(p.name||'Produit')}</h2>${heartBtn(p,'paintHeart(this,toggleFav(window.__pendingProduct))')}</div>
     <div class="muted small" style="margin:0 0 14px">${p.brand?esc(p.brand)+' · ':''}${p.kcal100} kcal · P ${p.p100} · G ${p.c100} · L ${p.f100} <span class="tiny">(pour 100 g)</span></div>
     <div class="muted small bold" style="margin:2px 0 6px">Quantité (g)</div>
     <input class="ipt" id="foodQty" type="number" inputmode="decimal" value="${startG}" oninput="updateSheetPreview()">
     <div id="sheetPreview" class="lastinfo" style="margin:0 0 14px"></div>
     <button class="btn" onclick="confirmAddFood()">${editIndex!=null?'Enregistrer':meal?'Ajouter au repas':(nutriDate===todayKey()?"Ajouter à aujourd'hui":'Ajouter à ce jour')}</button>${fromPick?`<button class="btn ghost" style="margin-top:10px" onclick="openAdd(picker.tab)">↩︎ Retour à la liste</button>`:backToMealBtn()}`);
   updateSheetPreview();
+  if(p.barcode&&!photoOf(p)) loadMissingPhoto(p);
 }
 function updateSheetPreview(){
   const p=window.__pendingProduct, f=(+($('#foodQty').value||0))/100;
@@ -1152,7 +1289,7 @@ function delFood(i){
 function saveMealFromDay(){
   const day=nutriLog[nutriDate]||[]; if(!day.length) return;
   const name=prompt('Nom du repas ? (ex : Petit-déj)'); if(!name) return;
-  meals.push({id:uid(),name:name.trim(),items:day.map(e=>({name:e.name,brand:e.brand,barcode:e.barcode,
+  meals.push({id:uid(),name:name.trim(),items:day.map(e=>({name:e.name,brand:e.brand,barcode:e.barcode,img:photoOf(e),
     kcal100:e.kcal100,p100:e.p100,c100:e.c100,f100:e.f100,grams:e.grams}))});
   persist(); toast('Repas enregistré 🍽️');
 }
@@ -1345,7 +1482,7 @@ function stopScanner(){
 }
 async function fetchBarcode(code){
   try{
-    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_fr,brands,nutriments`);
+    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,product_name_fr,brands,nutriments,image_front_small_url`);
     const d=await r.json();
     if(d.status!==1) return null;
     return normalizeProduct(d.product);
