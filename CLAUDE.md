@@ -30,6 +30,8 @@ Helper `DB` (`load`/`save`), toutes les clés sont préfixées `muscu_`. Sauvega
 | `nutriGoals` | `{kcal,p,c,f}` objectifs quotidiens |
 | `meals` | repas réutilisables `[{id,name,items:[{name,brand,barcode,img,kcal100,p100,c100,f100,grams}]}]` |
 | `favs` | aliments favoris `[{name,brand,barcode,img,kcal100,p100,c100,f100}]` |
+| `profile` | `{sex,birth,height,act,eq,obs,goal,surplus}` — profil ; `obs` = maintien corrigé (kcal) ou `null` |
+| `weights` | `{ "YYYY-MM-DD": kg }` pesées |
 | `progressSel`, `progMetric` | sélection de l'onglet Progrès |
 
 > Les données vivent **sur l'appareil**. Une mise à jour du code **ne les efface pas**.
@@ -58,11 +60,13 @@ manque). À rappeler après un import de sauvegarde pour re-lier le programme au
 - Onglet Progrès : graphique commutable **1RM estimé / Charge max / Volume** (`drawChart`).
 - Nutrition : anneaux de progression SVG (`ringEl`, `macroRing`), scan (`openScanner`/`onScanned`/
   `fetchBarcode`), recherche (`runSearch`/`normalizeProduct`), repas, objectifs.
+- Maintien et macros : `maintInfo` (Ten Haaf / Mifflin × activité), `macrosFor` (macros par objectif),
+  `estimateMaint` (correction d'après pesées + repas notés), `openGoals`/`openProfile`/`openWeight`/`openAdjust`.
 
 ## ⚠️ Conventions à respecter
 
 1. **À CHAQUE modif de l'app, incrémenter `CACHE` dans `sw.js`** (`carnet-muscu-vN`).
-   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v12)*
+   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v13)*
 2. **Chemins relatifs uniquement** (l'app est servie sous un sous-chemin GitHub Pages
    `/carnet-muscu/`). Pas de chemins absolus commençant par `/`.
 3. **UI en français**, ton tutoiement, style cohérent avec l'existant (variables CSS `--accent`, etc.).

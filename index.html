@@ -271,6 +271,8 @@ let nutriLog   = DB.load('nutriLog', {});                              // {YYYY-
 let nutriGoals = DB.load('nutriGoals', {kcal:2200,p:150,c:220,f:70});  // objectifs quotidiens
 let meals      = DB.load('meals', []);                                 // repas enregistrés
 let favs       = DB.load('favs', []);                                  // aliments favoris
+let profile    = DB.load('profile', null);                               // {sex,birth,height,act,eq,obs,goal,surplus}
+let weights    = DB.load('weights', {});                                 // {YYYY-MM-DD:kg}
 
 /* ============================ PROGRAMME HEBDO ============================ */
 /* clés = jour de la semaine (0=dimanche … 6=samedi) */
@@ -333,12 +335,13 @@ function toast(msg){
   clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1800);
 }
 function persist(){ DB.save('exercises',exercises); DB.save('sessions',sessions); DB.save('draft',draft);
-  DB.save('nutriLog',nutriLog); DB.save('nutriGoals',nutriGoals); DB.save('meals',meals); DB.save('favs',favs); }
+  DB.save('nutriLog',nutriLog); DB.save('nutriGoals',nutriGoals); DB.save('meals',meals); DB.save('favs',favs);
+  DB.save('profile',profile); DB.save('weights',weights); }
 
 /* ---------- SAUVEGARDE (export / import) ---------- */
 function exportData(){
-  const data={ app:'carnet-muscu', version:6, exportedAt:new Date().toISOString(),
-    exercises, sessions, nutriLog, nutriGoals, meals, favs };
+  const data={ app:'carnet-muscu', version:7, exportedAt:new Date().toISOString(),
+    exercises, sessions, nutriLog, nutriGoals, meals, favs, profile, weights };
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
@@ -365,6 +368,8 @@ function importData(){
         if(d.nutriGoals && typeof d.nutriGoals==='object') nutriGoals=d.nutriGoals;
         if(Array.isArray(d.meals)) meals=d.meals;
         if(Array.isArray(d.favs)) favs=d.favs;
+        if(d.profile && typeof d.profile==='object') profile=d.profile;
+        if(d.weights && typeof d.weights==='object') weights=d.weights;
         draft=null;
         resolveProgram();          // relie le programme aux exercices importés
         persist();
@@ -781,8 +786,8 @@ function renderProgress(){
 function selectProg(id){ DB.save('progressSel',id); renderProgress(); }
 function selectMetric(m){ DB.save('progMetric',m); renderProgress(); }
 
-function drawChart(data){
-  const cv=$('#chart'); if(!cv) return;
+function drawChart(data,sel='#chart'){
+  const cv=$(sel); if(!cv) return;
   const dpr=window.devicePixelRatio||1;
   const W=cv.clientWidth, H=220;
   cv.width=W*dpr; cv.height=H*dpr; const ctx=cv.getContext('2d'); ctx.scale(dpr,dpr);
@@ -876,6 +881,7 @@ function renderNutrition(){
         ${macroRing(tot.f,g.f,'var(--accent2)','Lipides')}
       </div>
     </div>
+    ${maintCard()}
     <div class="row" style="gap:10px;margin:0 0 10px">
       <button class="btn" style="flex:1" onclick="openScanner()">📷 Scanner</button>
       <button class="btn ghost" style="flex:1" onclick="openSearch()">🔍 Rechercher</button>
@@ -1364,19 +1370,224 @@ function addMeal(i){
 }
 function delMeal(id){ if(confirm('Supprimer ce repas ?')){ meals=meals.filter(m=>m.id!==id); persist(); openMeals(); } }
 
-/* --- objectifs --- */
+/* --- profil, maintien et objectifs ---
+   Métabolisme de base : Ten Haaf & Weijs 2014 (sportifs 18-35 ans) ou Mifflin-St Jeor 1990.
+   Maintien = métabolisme × activité, puis corrigé par l'évolution réelle du poids (estimateMaint). */
+const ACTIVITY=[
+  [1.4,'Peu actif : assis la journée, peu de sport'],
+  [1.55,'Moyen : assis la journée, 3 à 5 séances/semaine'],
+  [1.7,'Actif : souvent debout + 3 à 5 séances/semaine'],
+  [1.9,'Très actif : métier physique + sport'],
+];
+const GOALS={
+  bulk:{name:'Prise de masse', prot:1.8, rate:[0.25,0.5]},
+  keep:{name:'Maintien',       prot:1.8, rate:null},
+  cut: {name:'Perte de gras',  prot:2.2, rate:[-1,-0.5]},
+};
+const FAT_PCT=.25, KCAL_PER_KG=7700;
+const nb=v=>Math.round(v).toLocaleString('fr-FR');
+const kg1=v=>(+v).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const signed=v=>(v>0?'+':v<0?'−':'')+nb(Math.abs(v));
+const dayNum=ds=>Math.round(Date.parse(ds)/864e5);
+const dayKcal=ds=>(nutriLog[ds]||[]).reduce((t,e)=>t+e.kcal100*e.grams/100,0);
+
+/* poids actuel = moyenne des pesées des 7 jours précédant la dernière (lisse les variations d'eau) */
+function curWeight(){
+  const ks=Object.keys(weights).sort(); if(!ks.length) return 0;
+  const last=dayNum(ks[ks.length-1]);
+  const v=ks.filter(k=>last-dayNum(k)<7).map(k=>weights[k]);
+  return v.reduce((a,b)=>a+b,0)/v.length;
+}
+/* null si le profil est incomplet ou la personne mineure */
+function maintInfo(){
+  const p=profile, w=curWeight();
+  if(!p || !w) return null;
+  const age=new Date().getFullYear()-p.birth;
+  if(age<18) return null;
+  const male=p.sex==='m'?1:0, h=p.height/100;
+  const bmrs={ th:11.936*w+587.728*h-8.129*age+191.027*male+29.279,
+               mif:10*w+6.25*p.height-5*age+(male?5:-161) };
+  const eq=p.eq==='th'||p.eq==='mif' ? p.eq : (age<=35?'th':'mif');
+  const theory=bmrs[eq]*p.act;
+  return {w,h,age,eq,bmr:bmrs[eq],bmrs,theory,maint:p.obs||theory,bmi:w/(h*h)};
+}
+function macrosFor(goal,surplus,m){
+  let k=m.maint;
+  if(goal==='bulk') k*=1+surplus/100;
+  if(goal==='cut')  k=Math.max(k-Math.min(k*.2,500), m.bmr);
+  const kcal=Math.round(k/5)*5;
+  const p=Math.round(GOALS[goal].prot*Math.min(m.w,30*m.h*m.h)); // poids plafonné à un IMC de 30
+  const f=Math.round(kcal*FAT_PCT/9);
+  return {kcal,p,c:Math.max(0,Math.round((kcal-4*p-9*f)/4)),f};
+}
+/* maintien réel d'après les 28 derniers jours : calories mangées − variation de poids × 7700.
+   Le résultat est pondéré avec la formule selon la précision des pesées. */
+function estimateMaint(){
+  const m=maintInfo(); if(!m) return null;
+  const today=dayNum(todayKey());
+  const ks=Object.keys(weights).filter(k=>today-dayNum(k)>=0 && today-dayNum(k)<=28).sort();
+  const n=ks.length, first=n?dayNum(ks[0]):0, span=n?dayNum(ks[n-1])-first:0;
+  if(n<8 || span<14) return {missing:`${n}/8 pesées et ${span}/14 jours de recul sur les 28 derniers jours.`};
+  const eaten=[];
+  for(let d=first;d<first+span;d++){
+    const k=dayKcal(new Date(d*864e5).toISOString().slice(0,10));
+    if(k>=m.theory*.5) eaten.push(k);           // en dessous : journée mal notée
+  }
+  if(eaten.length<span*.8) return {missing:`repas bien notés ${eaten.length} jours sur ${span} (il en faut ${Math.ceil(span*.8)}).`};
+  const xs=ks.map(dayNum), ys=ks.map(k=>weights[k]);
+  const mx=xs.reduce((a,b)=>a+b,0)/n, my=ys.reduce((a,b)=>a+b,0)/n;
+  const sxx=xs.reduce((t,x)=>t+(x-mx)**2,0);
+  const slope=xs.reduce((t,x,i)=>t+(x-mx)*(ys[i]-my),0)/sxx;          // kg par jour
+  const rss=xs.reduce((t,x,i)=>t+(ys[i]-my-slope*(x-mx))**2,0);
+  const raw=eaten.reduce((a,b)=>a+b,0)/eaten.length - slope*KCAL_PER_KG;
+  if(raw<m.theory*.6 || raw>m.theory*1.5) return {missing:'chiffres incohérents : vérifie tes pesées et tes repas notés.'};
+  const varObs=Math.max(rss/(n-2),.25)/sxx*KCAL_PER_KG**2, varTh=(m.theory*.12)**2;
+  const kcal=Math.round((raw*varTh+m.theory*varObs)/(varTh+varObs)/5)*5;
+  return {kcal, weekly:slope*7, change:Math.abs(kcal-m.maint)>=75};
+}
+
+function maintCard(){
+  const m=maintInfo();
+  if(!m) return `<button class="btn ghost" style="margin-bottom:10px" onclick="openProfile()">⚖️ Calculer mon maintien</button>`;
+  const diff=nutriGoals.kcal-m.maint, est=estimateMaint();
+  return `<div class="card" style="padding:14px 16px">
+    <div class="row between">
+      <div class="grow" onclick="openGoals()">
+        <div class="muted small bold">⚖️ Maintien${profile.obs?' (ajusté)':' (estimé)'}</div>
+        <div class="b800" style="font-size:20px">${nb(m.maint)} kcal</div>
+        <div class="muted small">Ton objectif : ${Math.abs(diff)<25?'au maintien':signed(diff)+' kcal'}</div>
+      </div>
+      <button class="btn ghost sm" onclick="openWeight()">${kg1(m.w)} kg ＋</button>
+    </div>
+    ${est&&est.change?`<button class="btn ghost sm" style="width:100%;margin-top:12px" onclick="openAdjust()">💡 Correction proposée : ${nb(est.kcal)} kcal</button>`:''}
+  </div>`;
+}
+
+let goalPick=null;   // choix en cours dans la modale {goal,surplus}
 function openGoals(){
-  const g=nutriGoals;
-  openModal(`<div class="grab"></div><h2>Objectifs quotidiens</h2>
-    <div class="muted small bold" style="margin:2px 0 6px">Calories (kcal)</div><input class="ipt" id="goalK" type="number" inputmode="numeric" value="${g.kcal}">
-    <div class="muted small bold" style="margin:2px 0 6px">Protéines (g)</div><input class="ipt" id="goalP" type="number" inputmode="numeric" value="${g.p}">
-    <div class="muted small bold" style="margin:2px 0 6px">Glucides (g)</div><input class="ipt" id="goalC" type="number" inputmode="numeric" value="${g.c}">
-    <div class="muted small bold" style="margin:2px 0 6px">Lipides (g)</div><input class="ipt" id="goalF" type="number" inputmode="numeric" value="${g.f}">
-    <button class="btn" onclick="saveGoals()">Enregistrer</button>`);
+  goalPick={goal:profile?.goal||'keep', surplus:profile?.surplus||10};
+  drawGoals();
+}
+function pickGoal(o){ Object.assign(goalPick,o); const s=$('#sheet').scrollTop; drawGoals(); $('#sheet').scrollTop=s; }
+function drawGoals(){
+  const m=maintInfo(), g=nutriGoals;
+  let html=`<div class="grab"></div><h2>Objectifs quotidiens</h2>`;
+  if(!m) html+=`<p class="muted small">Donne quelques infos pour calculer ton maintien et tes macros.</p>
+    <button class="btn" style="margin-bottom:8px" onclick="openProfile()">⚖️ Calculer mon maintien</button>`;
+  else {
+    const lowBmi=m.bmi<18.5;
+    if(lowBmi && goalPick.goal==='cut') goalPick.goal='keep';
+    const G=GOALS[goalPick.goal], t=macrosFor(goalPick.goal,goalPick.surplus,m);
+    const rate=G.rate ? 'Rythme visé : '+G.rate.map(r=>(r>0?'+':'−')+kg2(Math.abs(r)*m.w/100)).join(' à ')+' kg par semaine' : 'Poids visé : stable';
+    html+=`<div class="card" style="margin-top:12px">
+        <div class="muted small bold">Ton maintien${profile.obs?' (ajusté à tes résultats)':' (estimé)'}</div>
+        <div class="kcalbig" style="margin:6px 0">${nb(m.maint)} <span class="muted small">kcal/jour</span></div>
+        <div class="muted tiny">Métabolisme de base ${nb(m.bmr)} kcal (${m.eq==='th'?'Ten Haaf':'Mifflin-St Jeor'}) × activité ${String(profile.act).replace('.',',')} = ${nb(m.theory)} kcal</div>
+        <button class="linkbtn add" style="padding-left:0" onclick="openProfile()">Modifier mon profil</button>
+        <button class="linkbtn add" onclick="openWeight()">Mon poids</button>
+      </div>
+      <div class="chips">${Object.keys(GOALS).filter(k=>!(lowBmi&&k==='cut')).map(k=>
+        `<button class="chip ${goalPick.goal===k?'sel':''}" onclick="pickGoal({goal:'${k}'})">${GOALS[k].name}</button>`).join('')}</div>
+      ${lowBmi?`<p class="muted small">Ton poids est déjà bas pour ta taille : la perte de gras n'est pas proposée.</p>`:''}
+      ${goalPick.goal==='bulk'?`<div class="muted small bold" style="margin-bottom:6px">Surplus (10 % conseillé, plus haut = plus de gras)</div>
+        <div class="chips">${[5,10,15,20].map(s=>`<button class="chip ${goalPick.surplus===s?'sel':''}" onclick="pickGoal({surplus:${s}})">+${s} %</button>`).join('')}</div>`:''}
+      <div class="card">
+        <div class="b800" style="font-size:20px">${nb(t.kcal)} kcal <span class="muted small">${signed(t.kcal-m.maint)||'0'} vs maintien</span></div>
+        <div class="macrogrid">
+          <div class="macrocell"><div class="bold">${t.p} g</div><div class="muted tiny">Protéines</div></div>
+          <div class="macrocell"><div class="bold">${t.c} g</div><div class="muted tiny">Glucides</div></div>
+          <div class="macrocell"><div class="bold">${t.f} g</div><div class="muted tiny">Lipides</div></div>
+        </div>
+        <div class="muted small" style="margin-top:12px">${rate}</div>
+      </div>
+      <button class="btn" onclick="applyGoal()">Appliquer</button>
+      <p class="muted tiny">Estimation pour un adulte en bonne santé. En cas de maladie, de grossesse ou de trouble alimentaire, vois un médecin ou un diététicien.</p>`;
+  }
+  html+=`<div class="sect">Saisie manuelle</div>
+    <div class="muted small bold" style="margin:2px 0 6px">Calories (kcal)</div><input class="ipt" id="goalK" type="number" inputmode="numeric" value="${+g.kcal}">
+    <div class="muted small bold" style="margin:2px 0 6px">Protéines (g)</div><input class="ipt" id="goalP" type="number" inputmode="numeric" value="${+g.p}">
+    <div class="muted small bold" style="margin:2px 0 6px">Glucides (g)</div><input class="ipt" id="goalC" type="number" inputmode="numeric" value="${+g.c}">
+    <div class="muted small bold" style="margin:2px 0 6px">Lipides (g)</div><input class="ipt" id="goalF" type="number" inputmode="numeric" value="${+g.f}">
+    <button class="btn ghost" onclick="saveGoals()">Enregistrer la saisie manuelle</button>`;
+  openModal(html);
+}
+const kg2=v=>v.toLocaleString('fr-FR',{maximumFractionDigits:2});
+function applyGoal(){
+  nutriGoals=macrosFor(goalPick.goal,goalPick.surplus,maintInfo());
+  Object.assign(profile,goalPick);
+  persist(); closeModal(); renderNutrition(); toast('Objectifs mis à jour ✓');
 }
 function saveGoals(){
   nutriGoals={kcal:+$('#goalK').value||0,p:+$('#goalP').value||0,c:+$('#goalC').value||0,f:+$('#goalF').value||0};
   persist(); closeModal(); renderNutrition(); toast('Objectifs mis à jour ✓');
+}
+
+function openProfile(){
+  const p=profile||{}, w=curWeight();
+  const opt=(v,l,cur)=>`<option value="${v}" ${v===cur?'selected':''}>${l}</option>`;
+  const lab=t=>`<div class="muted small bold" style="margin:2px 0 6px">${t}</div>`;
+  openModal(`<div class="grab"></div><h2>Mon profil</h2>
+    <p class="muted small">Ces infos restent sur ton téléphone.</p>
+    ${lab('Sexe')}<select class="picker" id="pfSex">${opt('','Choisir…',p.sex||'')}${opt('m','Homme',p.sex)}${opt('f','Femme',p.sex)}</select>
+    ${lab('Année de naissance')}<input class="ipt" id="pfBirth" type="number" inputmode="numeric" placeholder="ex. 2000" value="${+p.birth||''}">
+    ${lab('Taille (cm)')}<input class="ipt" id="pfHeight" type="number" inputmode="numeric" placeholder="ex. 178" value="${+p.height||''}">
+    ${lab('Poids (kg)')}<input class="ipt" id="pfWeight" type="number" step="0.1" inputmode="decimal" placeholder="ex. 75" value="${w?w.toFixed(1):''}">
+    ${lab('Activité')}<select class="picker" id="pfAct">${ACTIVITY.map(a=>opt(a[0],a[1],p.act||1.55)).join('')}</select>
+    ${lab('Équation')}<select class="picker" id="pfEq">${opt('auto','Automatique selon ton âge (conseillé)',p.eq||'auto')}${opt('th','Ten Haaf (sportifs)',p.eq)}${opt('mif','Mifflin-St Jeor (population générale)',p.eq)}</select>
+    <button class="btn" onclick="saveProfile()">Calculer</button>`);
+}
+function saveProfile(){
+  const sex=$('#pfSex').value, birth=+$('#pfBirth').value, height=+$('#pfHeight').value;
+  const wv=$('#pfWeight').value, w=+wv, act=+$('#pfAct').value, eq=$('#pfEq').value;
+  const age=new Date().getFullYear()-birth;
+  if(!sex) return toast('Choisis ton sexe');
+  if(!(age>=0 && age<=100)) return toast('Année de naissance invalide');
+  if(age<18) return toast('Calcul réservé aux adultes');
+  if(!(height>=120 && height<=230)) return toast('Taille invalide (en cm)');
+  if(!(w>=30 && w<=300)) return toast('Poids invalide (en kg)');
+  const obs=profile&&profile.act===act ? profile.obs||null : null;   // activité changée : ancien ajustement caduc
+  if(wv!==(curWeight()?curWeight().toFixed(1):'')) weights[todayKey()]=w;
+  profile={...(profile||{}),sex,birth,height,act,eq,obs};
+  persist(); renderNutrition(); openGoals();
+}
+
+function openWeight(){
+  const ks=Object.keys(weights).sort(), est=estimateMaint();
+  openModal(`<div class="grab"></div><h2>Mon poids</h2>
+    <p class="muted small">Pèse-toi le matin à jeun, au moins 3 fois par semaine.</p>
+    <div class="row"><input class="ipt grow" style="margin:0" id="wVal" type="number" step="0.1" inputmode="decimal" placeholder="Poids du jour (kg)" value="${weights[todayKey()]||''}">
+      <button class="btn sm" onclick="saveWeight()">Noter</button></div>
+    ${ks.length>1?`<div class="chartwrap" style="margin-top:14px"><canvas id="wChart" height="220"></canvas></div>`:''}
+    ${est?`<div class="lastinfo" style="margin-top:14px">${est.missing?`Correction du maintien : ${est.missing}`
+      :`Tendance : <b>${est.weekly<0?'−':'+'}${kg2(Math.abs(est.weekly))} kg par semaine</b><br>Maintien d'après tes résultats : <b>${nb(est.kcal)} kcal</b>`}</div>
+      ${est.change?`<button class="btn" onclick="openAdjust()">Voir la correction</button>`:''}`:''}
+    ${ks.length?`<div class="sect">Pesées</div>`:''}
+    ${ks.slice().reverse().slice(0,30).map(k=>`<div class="pickrow"><div class="grow small">${fmtDay(k)}</div><b>${kg1(weights[k])} kg</b>
+      <button class="iconbtn" style="width:32px;height:32px;font-size:15px" aria-label="Supprimer" onclick="delWeight('${esc(k)}')">🗑</button></div>`).join('')}`);
+  if(ks.length>1) drawChart(ks.slice(-60).map(k=>({y:weights[k]})),'#wChart');
+}
+function saveWeight(){
+  const w=+$('#wVal').value;
+  if(!(w>=30 && w<=300)) return toast('Poids invalide (en kg)');
+  weights[todayKey()]=w; persist(); renderNutrition(); openWeight(); toast('Poids noté ✓');
+}
+function delWeight(k){ if(confirm('Supprimer cette pesée ?')){ delete weights[k]; persist(); renderNutrition(); openWeight(); } }
+
+function openAdjust(){
+  const m=maintInfo(), est=estimateMaint(); if(!m||!est||!est.change) return;
+  const goal=profile.goal, t=goal?macrosFor(goal,profile.surplus||10,{...m,maint:est.kcal}):null;
+  openModal(`<div class="grab"></div><h2>Corriger mon maintien</h2>
+    <p class="small">D'après tes pesées (${est.weekly<0?'−':'+'}${kg2(Math.abs(est.weekly))} kg par semaine) et tes repas notés, ton maintien serait de <b>${nb(est.kcal)} kcal</b> au lieu de ${nb(m.maint)}.</p>
+    ${t?`<p class="small">Objectif « ${GOALS[goal].name} » : <b>${nb(t.kcal)} kcal</b> au lieu de ${nb(nutriGoals.kcal)}<br>Protéines ${t.p} g · Glucides ${t.c} g · Lipides ${t.f} g</p>`:''}
+    <p class="muted tiny">Si tu viens de changer ton alimentation, attends 1 à 2 semaines : les premiers kilos sont surtout de l'eau.</p>
+    <button class="btn" onclick="applyAdjust()">Accepter</button>
+    <button class="btn ghost" style="margin-top:8px" onclick="closeModal()">Plus tard</button>`);
+}
+function applyAdjust(){
+  const est=estimateMaint(); if(!est||!est.kcal) return;
+  profile.obs=est.kcal;
+  if(profile.goal) nutriGoals=macrosFor(profile.goal,profile.surplus||10,maintInfo());
+  persist(); closeModal(); renderNutrition(); toast('Maintien corrigé ✓');
 }
 
 /* --- scan code-barres (décodeur ZXing WebAssembly : Safari iOS n'a pas de lecteur natif) --- */
