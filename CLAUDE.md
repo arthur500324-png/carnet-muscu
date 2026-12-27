@@ -60,13 +60,13 @@ manque). À rappeler après un import de sauvegarde pour re-lier le programme au
 - Onglet Progrès : graphique commutable **1RM estimé / Charge max / Volume** (`drawChart`).
 - Nutrition : anneaux de progression SVG (`ringEl`, `macroRing`), scan (`openScanner`/`onScanned`/
   `fetchBarcode`), recherche (`runSearch`/`normalizeProduct`), repas, objectifs.
-- Maintien et macros : `maintInfo` (Ten Haaf / Mifflin × activité), `macrosFor` (macros par objectif),
+- Maintien et macros : `maintInfo` (Ten Haaf / Mifflin / Harris-Benedict × activité), `macrosFor` (macros par objectif),
   `estimateMaint` (correction d'après pesées + repas notés), `openGoals`/`openProfile`/`openWeight`/`openAdjust`.
 
 ## ⚠️ Conventions à respecter
 
 1. **À CHAQUE modif de l'app, incrémenter `CACHE` dans `sw.js`** (`carnet-muscu-vN`).
-   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v13)*
+   Sans ça, le service worker continue de servir l'ancienne version en cache. *(actuel : v14)*
 2. **Chemins relatifs uniquement** (l'app est servie sous un sous-chemin GitHub Pages
    `/carnet-muscu/`). Pas de chemins absolus commençant par `/`.
 3. **UI en français**, ton tutoiement, style cohérent avec l'existant (variables CSS `--accent`, etc.).

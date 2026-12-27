@@ -1371,7 +1371,8 @@ function addMeal(i){
 function delMeal(id){ if(confirm('Supprimer ce repas ?')){ meals=meals.filter(m=>m.id!==id); persist(); openMeals(); } }
 
 /* --- profil, maintien et objectifs ---
-   Métabolisme de base : Ten Haaf & Weijs 2014 (sportifs 18-35 ans) ou Mifflin-St Jeor 1990.
+   Métabolisme de base : Ten Haaf & Weijs 2014 (sportifs 18-35 ans), Mifflin-St Jeor 1990
+   ou Harris-Benedict révisée (Roza & Shizgal 1984).
    Maintien = métabolisme × activité, puis corrigé par l'évolution réelle du poids (estimateMaint). */
 const ACTIVITY=[
   [1.4,'Peu actif : assis la journée, peu de sport'],
@@ -1384,6 +1385,7 @@ const GOALS={
   keep:{name:'Maintien',       prot:1.8, rate:null},
   cut: {name:'Perte de gras',  prot:2.2, rate:[-1,-0.5]},
 };
+const EQS={th:'Ten Haaf',mif:'Mifflin-St Jeor',hb:'Harris-Benedict'};
 const FAT_PCT=.25, KCAL_PER_KG=7700;
 const nb=v=>Math.round(v).toLocaleString('fr-FR');
 const kg1=v=>(+v).toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -1406,8 +1408,9 @@ function maintInfo(){
   if(age<18) return null;
   const male=p.sex==='m'?1:0, h=p.height/100;
   const bmrs={ th:11.936*w+587.728*h-8.129*age+191.027*male+29.279,
-               mif:10*w+6.25*p.height-5*age+(male?5:-161) };
-  const eq=p.eq==='th'||p.eq==='mif' ? p.eq : (age<=35?'th':'mif');
+               mif:10*w+6.25*p.height-5*age+(male?5:-161),
+               hb:male ? 88.362+13.397*w+4.799*p.height-5.677*age : 447.593+9.247*w+3.098*p.height-4.330*age };
+  const eq=EQS[p.eq] ? p.eq : (age<=35?'th':'mif');
   const theory=bmrs[eq]*p.act;
   return {w,h,age,eq,bmr:bmrs[eq],bmrs,theory,maint:p.obs||theory,bmi:w/(h*h)};
 }
@@ -1482,7 +1485,7 @@ function drawGoals(){
     html+=`<div class="card" style="margin-top:12px">
         <div class="muted small bold">Ton maintien${profile.obs?' (ajusté à tes résultats)':' (estimé)'}</div>
         <div class="kcalbig" style="margin:6px 0">${nb(m.maint)} <span class="muted small">kcal/jour</span></div>
-        <div class="muted tiny">Métabolisme de base ${nb(m.bmr)} kcal (${m.eq==='th'?'Ten Haaf':'Mifflin-St Jeor'}) × activité ${String(profile.act).replace('.',',')} = ${nb(m.theory)} kcal</div>
+        <div class="muted tiny">Métabolisme de base ${nb(m.bmr)} kcal (${EQS[m.eq]}) × activité ${String(profile.act).replace('.',',')} = ${nb(m.theory)} kcal</div>
         <button class="linkbtn add" style="padding-left:0" onclick="openProfile()">Modifier mon profil</button>
         <button class="linkbtn add" onclick="openWeight()">Mon poids</button>
       </div>
@@ -1533,7 +1536,7 @@ function openProfile(){
     ${lab('Taille (cm)')}<input class="ipt" id="pfHeight" type="number" inputmode="numeric" placeholder="ex. 178" value="${+p.height||''}">
     ${lab('Poids (kg)')}<input class="ipt" id="pfWeight" type="number" step="0.1" inputmode="decimal" placeholder="ex. 75" value="${w?w.toFixed(1):''}">
     ${lab('Activité')}<select class="picker" id="pfAct">${ACTIVITY.map(a=>opt(a[0],a[1],p.act||1.55)).join('')}</select>
-    ${lab('Équation')}<select class="picker" id="pfEq">${opt('auto','Automatique selon ton âge (conseillé)',p.eq||'auto')}${opt('th','Ten Haaf (sportifs)',p.eq)}${opt('mif','Mifflin-St Jeor (population générale)',p.eq)}</select>
+    ${lab('Équation')}<select class="picker" id="pfEq">${opt('auto','Automatique selon ton âge (conseillé)',p.eq||'auto')}${opt('th','Ten Haaf (sportifs)',p.eq)}${opt('mif','Mifflin-St Jeor (population générale)',p.eq)}${opt('hb','Harris-Benedict révisée (historique)',p.eq)}</select>
     <button class="btn" onclick="saveProfile()">Calculer</button>`);
 }
 function saveProfile(){
